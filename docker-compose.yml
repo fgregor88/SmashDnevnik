@@ -1,0 +1,11 @@
+services:
+  smash:
+    image: ghcr.io/fgregor88/smashdnevnik:latest
+    container_name: smash-dnevnik
+    restart: unless-stopped
+    ports:
+      - "8420:8080"
+    volumes:
+      - ./data:/data
+    security_opt:
+      - no-new-privileges:true

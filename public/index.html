@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+<meta charset="utf-8">
+<title>Smash dnevnik</title>
+<meta name="claude:search" content="Phone app for logging Super Smash Bros. Ultimate matches. The player picks a fighter, an opponent and a CPU level, then taps the score to save it. Shows a red and grey versus panel, win and loss bars by level and fighter, goals, a match journal and Classic Mode runs. Also: match tracker, win-loss log.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#d3122a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Smash">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="view"><p class="loading">Nalagam …</p></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<nav id="tabs" aria-label="Pogledi">
+  <button data-tab="vnos"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Vnos</button>
+  <button data-tab="pregled"><svg viewBox="0 0 24 24"><path d="M5 20v-7M12 20V4M19 20v-11"/></svg>Pregled</button>
+  <button data-tab="dnevnik"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Dnevnik</button>
+  <button data-tab="classic"><svg viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0zM12 14v5M8 20h8M7 6H4c0 3 1 5 3.500 5M17 6h3c0 3-1 5-3.500 5"/></svg>Classic</button>
+</nav>
+<dialog id="sheet"></dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>
