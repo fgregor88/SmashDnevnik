@@ -69,6 +69,12 @@ function serverStore(onChange, onStatus, onError) {
     preview: false,
     put: (kind, rec) => change(kind, rec.id, rec),
     remove: (kind, id) => change(kind, id, null),
+    async backup(method = 'GET', data) {
+      const res = await fetch('api/backup', { method, headers: { 'content-type': 'application/json' }, body: data && JSON.stringify(data) });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error ?? 'Strežnik ni odgovoril.');
+      return body;
+    },
     async importAll(data) {
       const res = await fetch('api/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
       const body = await res.json().catch(() => ({}));

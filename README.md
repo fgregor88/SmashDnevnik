@@ -33,6 +33,12 @@ HTTPS dobiš s Tailscale ali z obratnim posrednikom v DSM (Control Panel, Login 
 
 Slike so last družbe Nintendo in drugih lastnikov pravic, zato jih ni ne v repozitoriju ne v image-u. Aplikacija jih bere iz `data/slike/art/<id>.webp` in `data/slike/icons/stock.webp`; pripravi jih `tools/fighter-art.py`. Brez njih pokaže številke in imena likov. Po dodajanju slik znova zaženi container.
 
+## Samodejna kopija na GitHub
+
+Pregled, Dostop za Clauda, Poveži z GitHubom. Pol minute po spremembi aplikacija zapiše vse igre v `smash.json` v izbranem repozitoriju. Repozitorij mora biti zaseben, v javnega ne piše.
+
+Potrebuje fine-grained žeton samo za ta repozitorij, s pravico Contents: Read and write. Shrani se v `data/github.json` in ga aplikacija nikoli ne pokaže.
+
 ## Varnostna kopija
 
 Pregled, Podatki, Varnostna kopija (JSON). Isto datoteko lahko tam tudi uvoziš.

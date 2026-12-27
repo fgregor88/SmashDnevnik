@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createBackup } from './backup.js';
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
@@ -32,7 +33,7 @@ const KINDS = {
 
 class Bad extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
 
-export function createApp({ dataDir, publicDir = fileURLToPath(new URL('public', import.meta.url)) }) {
+export function createApp({ dataDir, publicDir = fileURLToPath(new URL('public', import.meta.url)), backup: backupOptions }) {
   mkdirSync(dataDir, { recursive: true });
   const db = new DatabaseSync(join(dataDir, 'smash.db'));
   const upserts = {};
@@ -76,6 +77,13 @@ export function createApp({ dataDir, publicDir = fileURLToPath(new URL('public',
     const n = importAll(JSON.parse(readFileSync(seed, 'utf8')));
     console.log(`Uvoženo iz uvoz.json: ${n.matches} dvobojev, ${n.classics} iger Classic Mode.`);
   }
+
+  // Ena vrstica na vnos, da so spremembe na GitHubu berljive.
+  const backup = createBackup({ dataDir, ...backupOptions, content: () => {
+    const { matches, classics } = state();
+    const list = rows => `[${rows.map(r => `\n${JSON.stringify(r)}`).join(',')}\n]`;
+    return `{"matches":${list(matches)},\n"classics":${list(classics)}}\n`;
+  } });
 
   function csv() {
     const cell = v => {
@@ -124,10 +132,20 @@ export function createApp({ dataDir, publicDir = fileURLToPath(new URL('public',
       if (route === 'GET /api/state') return json(state());
       if (route === 'GET /api/export.json') return json(state(), attach('json'));
       if (route === 'GET /api/export.csv') return send(200, 'text/csv; charset=utf-8', csv(), attach('csv'));
-      if (route === 'POST /api/import') return json(importAll(await body(req)));
+      if (route === 'POST /api/import') { const n = importAll(await body(req)); backup.changed(); return json(n); }
+      if (route === 'GET /api/backup') return json(backup.status());
+      if (route === 'DELETE /api/backup') { backup.disconnect(); return json(backup.status()); }
+      if (route === 'PUT /api/backup') {
+        const { repo, token } = await body(req) ?? {};
+        const [, name] = /^(?:https:\/\/github\.com\/)?([\w-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(String(repo ?? '').trim()) ?? [];
+        if (!name) throw new Bad('Repozitorij vpiši kot uporabnik/ime ali prilepi njegovo povezavo.');
+        if (!/^[\w-]{10,300}$/.test(String(token ?? '').trim())) throw new Bad('Žeton ni videti pravilen.');
+        await backup.connect(name, token.trim()).catch(err => { throw new Bad(err.message); });
+        return json(backup.status());
+      }
       const [, kind, id] = /^\/api\/(matches|classics)\/([\w-]{1,64})$/.exec(pathname) ?? [];
-      if (kind && req.method === 'PUT') { put(kind, id, await body(req)); return json({ ok: true }); }
-      if (kind && req.method === 'DELETE') { db.prepare(`DELETE FROM ${kind} WHERE id = ?`).run(id); return json({ ok: true }); }
+      if (kind && req.method === 'PUT') { put(kind, id, await body(req)); backup.changed(); return json({ ok: true }); }
+      if (kind && req.method === 'DELETE') { db.prepare(`DELETE FROM ${kind} WHERE id = ?`).run(id); backup.changed(); return json({ ok: true }); }
       throw new Bad('Ni najdeno.', 404);
     }
     const file = files.get(pathname);
@@ -143,7 +161,7 @@ export function createApp({ dataDir, publicDir = fileURLToPath(new URL('public',
     res.writeHead(err.status ?? 500, { 'content-type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ error: err.status ? err.message : 'Napaka strežnika.' }));
   }));
-  server.on('close', () => db.close());
+  server.on('close', () => { backup.stop(); db.close(); });
   return server;
 }
 

@@ -113,8 +113,47 @@ function viewStats() {
       ${store?.preview ? '' : `<a class="act" href="api/export.csv" target="_blank" rel="noopener">Izvozi CSV za preglednico</a>
       <a class="act" href="api/export.json" target="_blank" rel="noopener">Varnostna kopija (JSON)</a>
       <button class="act" data-act="import">Uvozi iz varnostne kopije</button><input id="file" type="file" accept=".json,application/json" hidden>`}
-    </section>${offline()}
+    </section>
+    ${store?.preview || !copyState ? '' : `<section><h2>Dostop za Clauda</h2><p class="hint">${esc(copyText())}</p><button class="act" data-act="backup">${copyState.repo ? 'Uredi povezavo' : 'Poveži z GitHubom'}</button></section>`}${offline()}
   </div>`;
+}
+
+/* Stanje kopije na GitHubu; null, dokler ga strežnik ne pove. */
+let copyState = null;
+const copyText = () => {
+  if (!copyState.repo) return 'Vsako spremembo lahko aplikacija sama shrani v tvoj zaseben GitHub repozitorij. Claude jih od tam prebere za analizo.';
+  if (copyState.error) return `Kopija v ${copyState.repo} ni uspela: ${copyState.error} Poskusim znova čez nekaj minut.`;
+  if (!copyState.lastOk) return `Povezano z ${copyState.repo}. Prva kopija po zagonu sledi v pol minute.`;
+  const d = new Date(copyState.lastOk);
+  return `Povezano z ${copyState.repo}. Zadnja kopija: ${nice(iso(d))} ob ${d.getHours()}.${String(d.getMinutes()).padStart(2, '0')}.`;
+};
+async function loadCopy() {
+  if (!store || store.preview) return;
+  try { copyState = await store.backup(); } catch { return; }
+  if (ui.tab === 'pregled') render();
+}
+
+function editBackup() {
+  const old = copyState.repo;
+  open('Dostop za Clauda', `<form class="body">
+    <label>Zaseben repozitorij<input name="repo" required autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="uporabnik/ime" value="${esc(old)}"></label>
+    <label>GitHub žeton<input name="token" type="password" required autocomplete="off" placeholder="github_pat_…"></label>
+    <p class="hint">Žeton naj velja samo za ta repozitorij, s pravico Contents: Read and write. Ostane na tvojem strežniku.</p>
+    <p class="hint" role="alert"></p><button class="act main">Poveži</button>${old ? '<button type="button" class="act warn" data-off>Prekini povezavo</button>' : ''}</form>`);
+  const el = sheet.querySelector('form'), say = t => { el.querySelector('[role=alert]').textContent = t; };
+  const send = async (...args) => {
+    const buttons = el.querySelectorAll('button');
+    buttons.forEach(b => { b.disabled = true; });
+    say('Preverjam …');
+    try {
+      copyState = await store.backup(...args);
+      sheet.close(); render();
+      toast(copyState.repo ? 'Povezano, igre so shranjene na GitHub.' : 'Povezava je prekinjena.');
+    } catch (err) { say(err.message); }
+    buttons.forEach(b => { b.disabled = false; });
+  };
+  el.onsubmit = e => { e.preventDefault(); send('PUT', Object.fromEntries(new FormData(el))); };
+  if (old) el.querySelector('[data-off]').onclick = () => send('DELETE');
 }
 
 function summary() {
@@ -291,6 +330,7 @@ $('#tabs').onclick = e => {
   if (!b) return;
   ui.tab = b.dataset.tab;
   keep(); render(); view.scrollTop = 0;
+  if (ui.tab === 'pregled') loadCopy();
 };
 
 const ACTIONS = {
@@ -304,6 +344,7 @@ const ACTIONS = {
   classic: b => editClassic(data.classics.find(c => c.id === b.dataset.id)),
   copy: async () => toast(await copy(summary()) ? 'Povzetek je kopiran. Prilepi ga v pogovor.' : 'Kopiranje ni uspelo.'),
   import: () => $('#file').click(),
+  backup: editBackup,
 };
 view.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
@@ -335,6 +376,6 @@ openStore(
   },
   s => { const changed = s.online !== status.online || s.waiting !== status.waiting; status = s; if (changed) render(); },
   toast,
-).then(s => { store = s; render(); }, err => { view.innerHTML = `<p class="loading">${esc(err.message)}</p>`; });
+).then(s => { store = s; render(); loadCopy(); }, err => { view.innerHTML = `<p class="loading">${esc(err.message)}</p>`; });
 
 if (!globalThis.claude && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
