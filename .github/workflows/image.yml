@@ -35,6 +35,23 @@ jobs:
       - uses: docker/build-push-action@v7
         with:
           context: .
+          load: true
+          tags: smash:test
+          cache-from: type=gha
+      - name: Preizkus image-a
+        run: |
+          mkdir -p /tmp/data
+          docker run -d --name smash -p 8420:8080 -v /tmp/data:/data smash:test
+          for i in $(seq 20); do curl -fsS localhost:8420/healthz && break; sleep 1; done
+          curl -fsS -X PUT -H 'content-type: application/json' localhost:8420/api/classics/test \
+            -d '{"created":1,"date":"2026-01-01","fighter":"Link","difficulty":2,"finished":true,"losses":0,"note":""}'
+          docker restart smash
+          for i in $(seq 20); do curl -fsS localhost:8420/healthz && break; sleep 1; done
+          curl -fsS localhost:8420/api/state | grep '"fighter":"Link"'
+          curl -fsS localhost:8420/ | grep '<title>Smash dnevnik'
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
           platforms: linux/amd64
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
