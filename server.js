@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createBackup } from './backup.js';
+import { createTrainer } from './trener.js';
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
@@ -29,11 +30,16 @@ const KINDS = {
     fighter: ['TEXT NOT NULL', text(1, 60)], difficulty: ['REAL', orNull(v => typeof v === 'number' && v >= 0 && v <= 9.9)],
     finished: ['INTEGER NOT NULL', v => typeof v === 'boolean'], losses: ['INTEGER', orNull(int(0, 99))], note: ['TEXT NOT NULL', text(0, 500)],
   },
+  // Kljukice in opombe k planu treninga; id je id naloge ali dan-LLLL-MM-DD.
+  checks: {
+    created: ['INTEGER NOT NULL', int(0, Number.MAX_SAFE_INTEGER)], date: ['TEXT NOT NULL', isDate],
+    done: ['INTEGER NOT NULL', v => typeof v === 'boolean'], note: ['TEXT NOT NULL', text(0, 500)],
+  },
 };
 
 class Bad extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
 
-export function createApp({ dataDir, publicDir = fileURLToPath(new URL('public', import.meta.url)), backup: backupOptions }) {
+export function createApp({ dataDir, publicDir = fileURLToPath(new URL('public', import.meta.url)), backup: backupOptions, trainer: trainerOptions }) {
   mkdirSync(dataDir, { recursive: true });
   const db = new DatabaseSync(join(dataDir, 'smash.db'));
   const upserts = {};
@@ -58,14 +64,15 @@ export function createApp({ dataDir, publicDir = fileURLToPath(new URL('public',
   const state = () => ({
     matches: db.prepare('SELECT * FROM matches ORDER BY date, created').all(),
     classics: db.prepare('SELECT * FROM classics ORDER BY date, created').all().map(c => ({ ...c, finished: Boolean(c.finished) })),
+    checks: db.prepare('SELECT * FROM checks ORDER BY date, created').all().map(c => ({ ...c, done: Boolean(c.done) })),
   });
 
   // Vse ali nič: ena napačna vrstica razveljavi cel uvoz.
   function importAll(data) {
-    if (!Array.isArray(data?.matches) || !Array.isArray(data?.classics)) throw new Bad('V datoteki manjkata seznama matches in classics.');
+    if (!Array.isArray(data?.matches) || !Array.isArray(data?.classics) || !Array.isArray(data.checks ?? [])) throw new Bad('V datoteki manjkata seznama matches in classics.');
     db.exec('BEGIN');
     try {
-      for (const kind of Object.keys(KINDS)) for (const rec of data[kind]) put(kind, rec?.id, rec);
+      for (const kind of Object.keys(KINDS)) for (const rec of data[kind] ?? []) put(kind, rec?.id, rec);
       db.exec('COMMIT');
     } catch (err) { db.exec('ROLLBACK'); throw err; }
     return { matches: data.matches.length, classics: data.classics.length };
@@ -80,10 +87,11 @@ export function createApp({ dataDir, publicDir = fileURLToPath(new URL('public',
 
   // Ena vrstica na vnos, da so spremembe na GitHubu berljive.
   const backup = createBackup({ dataDir, ...backupOptions, content: () => {
-    const { matches, classics } = state();
+    const { matches, classics, checks } = state();
     const list = rows => `[${rows.map(r => `\n${JSON.stringify(r)}`).join(',')}\n]`;
-    return `{"matches":${list(matches)},\n"classics":${list(classics)}}\n`;
+    return `{"matches":${list(matches)},\n"classics":${list(classics)},\n"checks":${list(checks)}}\n`;
   } });
+  const trainer = createTrainer({ dataDir, read: backup.read, ...trainerOptions });
 
   function csv() {
     const cell = v => {
@@ -133,6 +141,7 @@ export function createApp({ dataDir, publicDir = fileURLToPath(new URL('public',
       if (route === 'GET /api/export.json') return json(state(), attach('json'));
       if (route === 'GET /api/export.csv') return send(200, 'text/csv; charset=utf-8', csv(), attach('csv'));
       if (route === 'POST /api/import') { const n = importAll(await body(req)); backup.changed(); return json(n); }
+      if (route === 'GET /api/trener') return json(await trainer.get(new URL(req.url, 'http://x').searchParams.has('zdaj')));
       if (route === 'GET /api/backup') return json(backup.status());
       if (route === 'DELETE /api/backup') { backup.disconnect(); return json(backup.status()); }
       if (route === 'PUT /api/backup') {
@@ -141,9 +150,10 @@ export function createApp({ dataDir, publicDir = fileURLToPath(new URL('public',
         if (!name) throw new Bad('Repozitorij vpiši kot uporabnik/ime ali prilepi njegovo povezavo.');
         if (!/^[\w-]{10,300}$/.test(String(token ?? '').trim())) throw new Bad('Žeton ni videti pravilen.');
         await backup.connect(name, token.trim()).catch(err => { throw new Bad(err.message); });
+        trainer.refresh();
         return json(backup.status());
       }
-      const [, kind, id] = /^\/api\/(matches|classics)\/([\w-]{1,64})$/.exec(pathname) ?? [];
+      const [, kind, id] = /^\/api\/(matches|classics|checks)\/([\w-]{1,64})$/.exec(pathname) ?? [];
       if (kind && req.method === 'PUT') { put(kind, id, await body(req)); backup.changed(); return json({ ok: true }); }
       if (kind && req.method === 'DELETE') { db.prepare(`DELETE FROM ${kind} WHERE id = ?`).run(id); backup.changed(); return json({ ok: true }); }
       throw new Bad('Ni najdeno.', 404);
@@ -161,7 +171,7 @@ export function createApp({ dataDir, publicDir = fileURLToPath(new URL('public',
     res.writeHead(err.status ?? 500, { 'content-type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ error: err.status ? err.message : 'Napaka strežnika.' }));
   }));
-  server.on('close', () => { backup.stop(); db.close(); });
+  server.on('close', () => { backup.stop(); trainer.stop(); db.close(); });
   return server;
 }
 

@@ -49,6 +49,7 @@ jobs:
           for i in $(seq 20); do curl -fsS localhost:8420/healthz && break; sleep 1; done
           curl -fsS localhost:8420/api/state | grep '"fighter":"Link"'
           curl -fsS localhost:8420/ | grep '<title>Smash dnevnik'
+          curl -fsS localhost:8420/api/trener | grep '"analyses"'
       - uses: docker/build-push-action@v7
         with:
           context: .

@@ -39,6 +39,12 @@ Pregled, Dostop za Clauda, Poveži z GitHubom. Pol minute po spremembi aplikacij
 
 Potrebuje fine-grained žeton samo za ta repozitorij, s pravico Contents: Read and write. Shrani se v `data/github.json` in ga aplikacija nikoli ne pokaže.
 
+## Trener
+
+Claude v isti repozitorij zapiše `trener.json` s planom treninga in analizami. Aplikacija ga prebere na pet minut in ob odprtju zavihka Trener, zadnja dobra različica pa ostane v `data/trener.json`. Naloge s ciljem se odkljukajo same iz vpisanih iger, druge odkljukaš ročno. Kljukice in opombe gredo z igrami v `smash.json`, zato jih Claude vidi pri naslednji analizi.
+
+Datoteko pred objavo preveri `node trener.js pot/do/trener.json`.
+
 ## Varnostna kopija
 
 Pregled, Podatki, Varnostna kopija (JSON). Isto datoteko lahko tam tudi uvoziš.

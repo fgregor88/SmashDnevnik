@@ -17,15 +17,15 @@ export function createBackup({ dataDir, content, api = 'https://api.github.com',
   const status = { lastOk: null, error: null };
   try { if (existsSync(path)) config = JSON.parse(readFileSync(path, 'utf8')); } catch { status.error = 'Datoteke github.json ni mogoče prebrati.'; }
 
-  async function call({ token }, url, options = {}, missingOk) {
+  async function call({ token }, url, options = {}, { missingOk, raw } = {}) {
     let res;
     try {
       res = await fetch(api + url, { ...options, signal: AbortSignal.timeout(20_000),
-        headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'user-agent': 'smash-dnevnik' } });
+        headers: { authorization: `Bearer ${token}`, accept: `application/vnd.github${raw ? '.raw' : ''}+json`, 'user-agent': 'smash-dnevnik' } });
     } catch { throw new Error('GitHub ni dosegljiv.'); }
     if (missingOk && res.status === 404) return null;
     if (!res.ok) throw new Error(REASONS[res.status] ?? `GitHub je vrnil napako ${res.status}.`);
-    return res.json();
+    return raw ? res.text() : res.json();
   }
 
   async function upload(target) {
@@ -34,7 +34,7 @@ export function createBackup({ dataDir, content, api = 'https://api.github.com',
     if (repo.private !== true) throw new Error('Repozitorij je javen. Kopija gre samo v zasebnega.');
     const body = Buffer.from(content());
     const url = `/repos/${target.repo}/contents/${FILE}`;
-    const old = await call(target, url, {}, true);
+    const old = await call(target, url, {}, { missingOk: true });
     if (old?.sha !== blobSha(body)) {
       await call(target, url, { method: 'PUT', body: JSON.stringify({ message: 'Posodobi igre', content: body.toString('base64'), sha: old?.sha }) });
     }
@@ -76,6 +76,8 @@ export function createBackup({ dataDir, content, api = 'https://api.github.com',
       Object.assign(status, { lastOk: null, error: null });
       rmSync(path, { force: true });
     },
+    /** Vsebina datoteke; null, če je ni, in undefined, če povezave ni. */
+    read: async file => config ? call(config, `/repos/${config.repo}/contents/${file}`, {}, { missingOk: true, raw: true }) : undefined,
     stop: () => clearTimeout(timer),
   };
 }

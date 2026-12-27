@@ -6,14 +6,15 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { createApp } from '../server.js';
-import { tally, reached, goals, plural, WINS } from '../public/stats.js';
+import { problems } from '../trener.js';
+import { tally, reached, goals, plural, WINS, planDays, taskState, milestones } from '../public/stats.js';
 import { FIGHTERS, artOf } from '../public/fighters.js';
 
 const match = (o = {}) => ({ id: 'a1', created: 1, date: '2026-12-25', fighter: 'Link', mode: 'CPU', level: 7, opponent: 'Kirby',
   wins: 1, losses: 0, stocksFor: 3, stocksAgainst: 1, note: '', ...o });
 
-async function start(t, dataDir = mkdtempSync(join(tmpdir(), 'smash-')), backup) {
-  const server = createApp({ dataDir, backup });
+async function start(t, dataDir = mkdtempSync(join(tmpdir(), 'smash-')), backup, trainer) {
+  const server = createApp({ dataDir, backup, trainer });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const stop = () => new Promise(r => { server.close(r); server.closeAllConnections(); });
   t.after(() => server.listening && stop());
@@ -136,4 +137,68 @@ test('kopija na GitHub: samo v zaseben repozitorij, po spremembi, brez nepotrebn
   assert.equal(hub.writes, 2);
   await b.send('DELETE', '/api/backup');
   assert.equal((await status(b)).repo, null);
+});
+
+const coach = (o = {}) => ({
+  plan: { title: 'Plan', focus: 'Osnove', days: [
+    { date: '2026-12-26', title: 'Link', fighter: 'Link', tasks: [{ id: 't1', text: 'Dve zmagi', goal: { count: 'wins', need: 2, fighter: 'Link', mode: 'CPU', level: 7 } }] },
+    { date: '2026-12-28', title: 'Vaja', tasks: [{ id: 't2', text: 'Vračanje' }] }] },
+  analyses: [{ id: 'a', date: '2026-12-26', title: 'Prva', summary: 'Gre.', sections: [{ title: 'Dobro', items: ['ščit'] }] }], ...o });
+
+test('naloge se štejejo iz iger v času dneva, kljukica ima prednost', () => {
+  const [day, next] = planDays(coach().plan), [task] = day.tasks;
+  const state = (matches, checks = []) => taskState(task, day, { matches, classics: [], checks });
+  const on = (date, o) => match({ date, ...o });
+  const wins = [on('2026-12-26'), on('2026-12-27', { level: 8 })];
+  assert.deepEqual(state(wins), { now: 2, need: 2, met: true, done: true });
+  assert.equal(state([on('2026-12-25'), on('2026-12-28'), on('2026-12-26', { level: 6 }), on('2026-12-26', { fighter: 'Mario' })]).now, 0);
+  assert.equal(state([], [{ id: 't1', done: true }]).done, true);
+  assert.equal(state(wins, [{ id: 't1', done: false }]).done, false);
+  assert.equal(taskState(next.tasks[0], next, { matches: wins, classics: [], checks: [] }).done, false);
+  assert.deepEqual(milestones(wins, []).map(m => [m.date, m.text]), [['2026-12-26', 'prva zmaga na CPU 7'], ['2026-12-27', 'prva zmaga na CPU 8']]);
+});
+
+test('napake v trener.json so najdene', () => {
+  assert.deepEqual(problems(coach()), []);
+  assert.deepEqual(problems({ plan: null, analyses: [] }), []);
+  const broken = f => { const c = coach(); f(c); return problems(c).length; };
+  assert.ok(broken(c => { c.plan.days[1].tasks[0].id = 't1'; }));
+  assert.ok(broken(c => { c.plan.days[0].tasks[0].goal.fighter = 'Donki'; }));
+  assert.ok(broken(c => { c.plan.days[1].date = '2026-12-26'; }));
+  assert.ok(broken(c => { c.analyses[0].sections = 'x'; }));
+  for (const bad of [null, [], {}, { plan: 1, analyses: [null] }]) assert.ok(problems(bad).length, JSON.stringify(bad));
+});
+
+test('plan pride z GitHuba, pokvarjen ali izbrisan ne zamenja dobrega, kljukice gredo v kopijo', async t => {
+  const hub = { trener: JSON.stringify(coach()), smash: null };
+  const fake = createServer(async (req, res) => {
+    let raw = ''; for await (const p of req) raw += p;
+    if (req.url.endsWith('/contents/trener.json')) { res.writeHead(hub.trener === null ? 404 : 200); return res.end(hub.trener ?? '{}'); }
+    if (req.url.endsWith('/contents/smash.json') && req.method === 'GET') { res.writeHead(404); return res.end('{}'); }
+    if (req.method === 'PUT') hub.smash = JSON.parse(Buffer.from(JSON.parse(raw).content, 'base64'));
+    res.end('{"private":true}');
+  });
+  await new Promise(r => fake.listen(0, '127.0.0.1', r));
+  t.after(() => { fake.close(); fake.closeAllConnections(); });
+  const options = [{ api: `http://127.0.0.1:${fake.address().port}`, delay: 20 }, { fresh: 0 }];
+  const get = async a => (await fetch(`${a.base}/api/trener?zdaj`)).json();
+
+  const a = await start(t, undefined, ...options);
+  assert.deepEqual(await get(a), { plan: null, analyses: [], checked: null, error: null });
+  await a.send('PUT', '/api/checks/t2', { created: 1, date: '2026-12-28', done: true, note: '' });
+  await a.send('PUT', '/api/backup', { repo: 'jaz/igre', token: 'github_pat_dober' });
+  assert.deepEqual(hub.smash.checks, [{ id: 't2', created: 1, date: '2026-12-28', done: true, note: '' }]);
+  const good = await get(a);
+  assert.deepEqual([good.plan, good.analyses, good.error], [coach().plan, coach().analyses, null]);
+  for (const [bad, reason] of [['{', /veljaven JSON/], ['{"plan":null}', /analyses/]]) {
+    hub.trener = bad;
+    const now = await get(a);
+    assert.match(now.error, reason);
+    assert.deepEqual(now.plan, coach().plan);
+  }
+  hub.trener = null;
+  assert.deepEqual((await get(a)).plan, coach().plan);
+  await a.stop();
+  await a.send('DELETE', '/api/backup').catch(() => {});
+  assert.deepEqual((await get(await start(t, a.dataDir, ...options))).plan, coach().plan);
 });

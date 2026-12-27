@@ -1,5 +1,5 @@
 // Lupina aplikacije za delo brez povezave. Deluje samo prek HTTPS (ali localhost).
-const CACHE = 'smash-v3';
+const CACHE = 'smash-v4';
 const SHELL = ['./', 'style.css', 'app.js', 'store.js', 'stats.js', 'fighters.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/apple-touch-icon.png',
   ...['barlow-condensed-latin-800-italic', 'barlow-condensed-latin-ext-800-italic', 'barlow-condensed-latin-600-normal',

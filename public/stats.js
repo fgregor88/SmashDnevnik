@@ -61,6 +61,44 @@ export function goals(matches, classics) {
   ];
 }
 
+/* ---------- Plan treninga ---------- */
+/** Dnevu pripadajo igre od njegovega datuma do naslednjega dne v planu. */
+export function planDays(plan) {
+  const days = [...(plan?.days ?? [])].sort((a, b) => a.date.localeCompare(b.date));
+  return days.map((d, i) => ({ ...d, until: days[i + 1]?.date ?? null }));
+}
+
+/** Stanje naloge: cilj se šteje iz vpisanih iger, ročna kljukica ima prednost. */
+export function taskState(task, day, { matches, classics, checks }) {
+  const g = task.goal, check = checks.find(c => c.id === task.id);
+  let now = null;
+  if (g) {
+    const fits = m => m.date >= day.date && (!day.until || m.date < day.until) && (!g.fighter || m.fighter === g.fighter);
+    if (g.count === 'classic') now = classics.filter(c => fits(c) && c.finished).length;
+    else {
+      const t = tally(matches.filter(m => fits(m) && (!g.mode || m.mode === g.mode) && (!g.level || m.level >= g.level)));
+      now = g.count === 'wins' ? t.wins : t.total;
+    }
+  }
+  const met = Boolean(g) && now >= g.need;
+  return { now, need: g?.need ?? null, met, done: check ? check.done : met };
+}
+
+/** Mejniki po datumih: najvišji na novo premagan CPU vsakega lika, končan Classic Mode in doseženi cilji. */
+export function milestones(matches, classics) {
+  const out = [], top = new Map(), day = new Map();
+  for (const m of cpuOnly(matches).filter(m => m.wins > 0).sort(byTime)) {
+    if (m.level <= (top.get(m.fighter) ?? 0)) continue;
+    top.set(m.fighter, m.level);
+    day.set(`${m.date} ${m.fighter}`, { date: m.date, fighter: m.fighter, text: `prva zmaga na CPU ${m.level}` });
+  }
+  out.push(...day.values());
+  for (const c of classics.filter(c => c.finished).sort(byTime))
+    out.push({ date: c.date, fighter: c.fighter, text: `končan Classic Mode${c.losses === 0 ? ' brez poraza' : ''}` });
+  for (const g of goals(matches, classics)) if (g.date) out.push({ date: g.date, fighter: null, text: `Cilj dosežen: ${g.title}` });
+  return out;
+}
+
 export const plural = (n, [one, two, few, many]) => {
   const r = n % 100;
   return `${n} ${r === 1 ? one : r === 2 ? two : r === 3 || r === 4 ? few : many}`;

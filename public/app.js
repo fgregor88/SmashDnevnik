@@ -1,6 +1,6 @@
 import { FIGHTERS, icon, artOf, numberOf } from './fighters.js';
 import { openStore, newId } from './store.js';
-import { tally, group, cpuOnly, topCpu, goals, known, byTime, plural, WINS, LOSSES, resultText } from './stats.js';
+import { tally, group, cpuOnly, topCpu, goals, known, byTime, plural, WINS, LOSSES, resultText, planDays, taskState, milestones } from './stats.js';
 
 const $ = s => document.querySelector(s);
 const view = $('#view'), sheet = $('#sheet'), toastBox = $('#toast');
@@ -11,7 +11,7 @@ const keep = () => { try { localStorage.setItem('smash-ui', JSON.stringify(ui));
 
 const MODES = ['CPU', 'Amiibo', 'Online', 'Prijatelj'];
 const UNKNOWN = 'ni zapisano';
-let data = { matches: [], classics: [] }, store, status = { online: true, waiting: 0 }, loaded = false;
+let data = { matches: [], classics: [], checks: [] }, store, status = { online: true, waiting: 0 }, loaded = false;
 
 /* Datumi: vedno lokalni dan, nikoli UTC. */
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -181,6 +181,108 @@ async function copy(text) {
   return ok;
 }
 
+/* ---------- Trener ---------- */
+/* Plan in analize napiše Claude, kljukice in opombe pa gredo z igrami nazaj k njemu. */
+let coach = null, coachOffline = false;
+const openDays = new Set();
+// Besedilo je tuje: najprej ubežimo znake, šele nato dovolimo **krepko**.
+const rich = s => esc(s).replace(/(\d) %/g, '$1\u00a0%').replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+const seen = id => (ui.seen ?? []).includes(id);
+const WEEK = ['nedelja', 'ponedeljek', 'torek', 'sreda', 'četrtek', 'petek', 'sobota'];
+const planName = s => {
+  const [y, m, d] = s.split('-').map(Number), t = new Date(); t.setDate(t.getDate() + 1);
+  return s === today() ? 'Danes' : s === iso(t) ? 'Jutri' : `${WEEK[new Date(y, m - 1, d).getDay()]}, ${d}. ${m}.`.replace(/^./, c => c.toUpperCase());
+};
+
+async function loadCoach() {
+  if (!store || store.preview) return;
+  try { coach = await store.coach(); coachOffline = false; } catch { coachOffline = true; }
+  coachBadge();
+  if (ui.tab === 'trener') render();
+}
+const coachBadge = () => $('#tabs [data-tab=trener]').classList.toggle('new', Boolean(coach?.analyses.some(a => !seen(a.id))));
+
+const dayState = d => d.tasks.map(t => taskState(t, d, data));
+const dayNote = d => data.checks.find(c => c.id === `dan-${d.date}`)?.note ?? '';
+
+function dayBody(d) {
+  return `${d.tasks.map(t => {
+    const s = taskState(t, d, data), enter = t.goal && t.goal.count !== 'classic' && !s.done && d.date <= today() && (!d.until || today() < d.until);
+    return `<div class="task${s.done ? ' done' : ''}"><button class="tick" data-act="check" data-id="${esc(t.id)}" role="checkbox" aria-checked="${s.done}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/>${s.done ? '<path d="M7.500 12.500l3 3 6-6.500"/>' : ''}</svg>
+      <span>${rich(t.text)}${s.need ? `<small>${Math.min(s.now, s.need)} od ${s.need}</small>` : ''}</span></button>
+      ${enter ? `<button class="go" data-act="enter" data-id="${esc(t.id)}">Vnesi</button>` : ''}</div>`;
+  }).join('')}
+  ${d.tip ? `<p class="tip">${rich(d.tip)}</p>` : ''}
+  ${dayNote(d) ? `<p class="said"><b>Tvoja opomba:</b> ${esc(dayNote(d))}</p>` : ''}
+  <button class="act" data-act="daynote" data-date="${d.date}">${dayNote(d) ? 'Uredi opombo' : 'Kako je šlo?'}</button>`;
+}
+
+const dayRow = (d, label) => {
+  const s = dayState(d);
+  return `<details class="plan" data-date="${d.date}"${openDays.has(d.date) ? ' open' : ''}><summary><span>${label ? `<small>${esc(label)}</small>` : ''}<strong>${d.fighter ? icon(d.fighter) : ''}${esc(d.title)}</strong></span><b>${s.filter(x => x.done).length} od ${s.length}</b></summary><div>${dayBody(d)}</div></details>`;
+};
+
+function viewCoach() {
+  const days = planDays(coach?.plan), analyses = coach?.analyses ?? [];
+  const head = `<header class="head"><div class="wrap"><h1>Trener</h1>${coach?.plan ? `<p>${rich(coach.plan.focus)}</p>` : ''}</div></header>`;
+  const trouble = coach?.error ? `<p class="note">Zadnji prenos ni uspel: ${esc(coach.error)}</p>`
+    : coachOffline ? '<p class="note">Ni povezave s strežnikom. Prikazan je zadnji shranjeni plan.</p>' : '';
+  if (!days.length && !analyses.length) {
+    const linked = coach?.checked;
+    return `${head}<div class="wrap">${trouble}<p class="hint">${store?.preview ? 'Trener deluje samo v aplikaciji na strežniku.'
+      : linked ? 'Tu se pokažejo plan treninga in analize, ko jih Claude pripravi. V pogovoru ga prosi za analizo.'
+      : 'Za plan in analize aplikacija potrebuje povezavo z GitHubom. Urediš jo na zavihku Pregled, Dostop za Clauda.'}</p></div>`;
+  }
+  const main = days.find(d => d.date === today()) ?? days.find(d => d.date > today()) ?? null;
+  const later = days.filter(d => d !== main && d.date > today());
+  const log = new Map(), add = (date, kind, html) => {
+    if (!log.has(date)) log.set(date, { analysis: '', day: '', mark: '' });
+    log.get(date)[kind] += html;
+  };
+  for (const a of analyses) add(a.date, 'analysis', `<button class="entry" data-act="analysis" data-id="${esc(a.id)}"><small>Analiza${seen(a.id) ? '' : ' <em>novo</em>'}</small><strong>${esc(a.title)}</strong><span>${rich(a.summary)}</span></button>`);
+  for (const d of days) if (d !== main && d.date <= today()) add(d.date, 'day', dayRow(d, 'Trening'));
+  for (const m of milestones(data.matches, data.classics)) add(m.date, 'mark', `<p class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.700 5.800 6.300.8-4.600 4.400 1.200 6.300L12 17.200 6.400 20.300l1.200-6.300L3 9.600l6.300-.8z"/></svg><span>${m.fighter ? `${who(m.fighter)}: ` : ''}${esc(m.text)}</span></p>`);
+  return `${head}<div class="wrap">${trouble}
+    ${main ? `<section><h2>${esc(planName(main.date))}: ${esc(main.title)}</h2>${dayBody(main)}</section>` : days.length ? '<p class="hint">Plan je zaključen. Prosi Clauda za analizo in nov plan.</p>' : ''}
+    ${later.length ? `<section><h2>${esc(coach.plan.title)}</h2>${later.map(d => dayRow(d, planName(d.date))).join('')}</section>` : ''}
+    <section><h2>Dnevnik napredka</h2>${[...log].sort((a, b) => b[0].localeCompare(a[0])).map(([date, x]) => `<h3 class="date">${esc(dayName(date))}</h3>${x.analysis}${x.day}${x.mark}`).join('')}</section>
+    ${offline()}</div>`;
+}
+
+const findTask = id => planDays(coach?.plan).flatMap(d => d.tasks.map(t => [t, d])).find(([t]) => t.id === id);
+
+function toggleTask(id) {
+  const [task, day] = findTask(id), s = taskState(task, day, data);
+  // Kljukica, ki pove isto kot štetje iger, ni potrebna.
+  if (!s.done === s.met) store.remove('checks', id);
+  else store.put('checks', { id, created: Date.now(), date: today(), done: !s.done, note: '' });
+}
+
+function enterTask(id) {
+  const { goal } = findTask(id)[0];
+  if (goal.fighter) ui.fighter = goal.fighter;
+  if (goal.mode) ui.mode = goal.mode;
+  if (goal.level && ui.mode === 'CPU') ui.level = goal.level;
+  go('vnos');
+}
+
+function editDayNote(date) {
+  const id = `dan-${date}`, old = data.checks.find(c => c.id === id);
+  form('Kako je šlo?', `<label>Opomba za Clauda<textarea name="note" maxlength="500" placeholder="Kaj je šlo, kaj ti je delalo težave">${esc(old?.note)}</textarea></label>`, f => {
+    const note = f.get('note').trim();
+    if (note) store.put('checks', { id, created: old?.created ?? Date.now(), date, done: true, note });
+    else if (old) store.remove('checks', id);
+  });
+}
+
+function openAnalysis(id) {
+  const a = coach.analyses.find(x => x.id === id);
+  if (!seen(id)) { ui.seen = [...(ui.seen ?? []), id]; keep(); coachBadge(); render(); }
+  open('Analiza', `<article class="body"><h3>${esc(a.title)}</h3><p class="hint">${esc(nice(a.date))}</p><p class="lead">${rich(a.summary)}</p>
+    ${a.sections.map(s => `<h4>${esc(s.title)}</h4>${s.text ? `<p>${rich(s.text)}</p>` : ''}${s.items?.length ? `<ul>${s.items.map(i => `<li>${rich(i)}</li>`).join('')}</ul>` : ''}`).join('')}</article>`, true);
+}
+
 /* ---------- Dnevnik ---------- */
 function viewLog() {
   const days = Map.groupBy ? Map.groupBy([...data.matches].sort(byTime).reverse(), m => m.date)
@@ -312,7 +414,7 @@ function toast(text, actions = []) {
 }
 
 /* ---------- Izris in dogodki ---------- */
-const VIEWS = { vnos: viewEntry, pregled: viewStats, dnevnik: viewLog, classic: viewClassic };
+const VIEWS = { vnos: viewEntry, trener: viewCoach, pregled: viewStats, dnevnik: viewLog, classic: viewClassic };
 
 function render() {
   if (!loaded) return;
@@ -328,10 +430,14 @@ function render() {
 $('#tabs').onclick = e => {
   const b = e.target.closest('button');
   if (!b) return;
-  ui.tab = b.dataset.tab;
-  keep(); render(); view.scrollTop = 0;
-  if (ui.tab === 'pregled') loadCopy();
+  go(b.dataset.tab);
 };
+function go(tab) {
+  ui.tab = tab;
+  keep(); render(); view.scrollTop = 0;
+  if (tab === 'pregled') loadCopy();
+  if (tab === 'trener') loadCoach();
+}
 
 const ACTIONS = {
   pick: b => pick(b.dataset.who),
@@ -345,11 +451,20 @@ const ACTIONS = {
   copy: async () => toast(await copy(summary()) ? 'Povzetek je kopiran. Prilepi ga v pogovor.' : 'Kopiranje ni uspelo.'),
   import: () => $('#file').click(),
   backup: editBackup,
+  check: b => toggleTask(b.dataset.id),
+  enter: b => enterTask(b.dataset.id),
+  daynote: b => editDayNote(b.dataset.date),
+  analysis: b => openAnalysis(b.dataset.id),
 };
 view.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
   if (b) ACTIONS[b.dataset.act](b);
 });
+// Izris ne sme zapreti dneva, ki je odprt.
+view.addEventListener('toggle', e => {
+  const { date } = e.target.dataset;
+  if (e.target.open) openDays.add(date); else openDays.delete(date);
+}, true);
 view.addEventListener('change', async e => {
   if (e.target.id !== 'file' || !e.target.files[0]) return;
   try {
@@ -376,6 +491,7 @@ openStore(
   },
   s => { const changed = s.online !== status.online || s.waiting !== status.waiting; status = s; if (changed) render(); },
   toast,
-).then(s => { store = s; render(); loadCopy(); }, err => { view.innerHTML = `<p class="loading">${esc(err.message)}</p>`; });
+).then(s => { store = s; coach = s.savedCoach?.() ?? null; render(); loadCopy(); loadCoach(); }, err => { view.innerHTML = `<p class="loading">${esc(err.message)}</p>`; });
 
+document.addEventListener('visibilitychange', () => document.hidden || loadCoach());
 if (!globalThis.claude && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

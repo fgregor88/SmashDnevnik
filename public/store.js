@@ -1,5 +1,5 @@
 // Ena vmesna plast, dve shrambi: SQLite na strežniku (NAS) ali shramba predogleda na claude.ai.
-const EMPTY = { matches: [], classics: [] };
+const EMPTY = { matches: [], classics: [], checks: [] };
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* zasebni način */ } };
 
@@ -15,7 +15,7 @@ export async function openStore(onChange, onStatus, onError) {
 }
 
 function serverStore(onChange, onStatus, onError) {
-  let state = read('smash-state', EMPTY);
+  let state = { ...EMPTY, ...read('smash-state', EMPTY) };
   let outbox = read('smash-outbox', []);
   let busy = false, version = 0;
 
@@ -41,7 +41,7 @@ function serverStore(onChange, onStatus, onError) {
       const res = await fetch('api/state', { cache: 'no-store' });
       if (!res.ok) throw new Error(res.status);
       const fresh = await res.json();
-      if (before === version) { state = fresh; show(); }
+      if (before === version) { state = { ...EMPTY, ...fresh }; show(); }
       online(true);
     } catch {
       online(false);
@@ -69,6 +69,15 @@ function serverStore(onChange, onStatus, onError) {
     preview: false,
     put: (kind, rec) => change(kind, rec.id, rec),
     remove: (kind, id) => change(kind, id, null),
+    /** Plan in analize, ki jih napiše Claude. Brez povezave velja zadnja shranjena različica. */
+    savedCoach: () => read('smash-trener', null),
+    async coach() {
+      const res = await fetch('api/trener?zdaj', { cache: 'no-store' });
+      if (!res.ok) throw new Error(res.status);
+      const body = await res.json();
+      write('smash-trener', body);
+      return body;
+    },
     async backup(method = 'GET', data) {
       const res = await fetch('api/backup', { method, headers: { 'content-type': 'application/json' }, body: data && JSON.stringify(data) });
       const body = await res.json().catch(() => ({}));

@@ -1,6 +1,6 @@
 FROM node:24-alpine
 WORKDIR /app
-COPY package.json server.js backup.js ./
+COPY package.json server.js backup.js trener.js ./
 COPY public ./public
 ENV NODE_ENV=production DATA_DIR=/data PORT=8080 NODE_NO_WARNINGS=1
 VOLUME /data

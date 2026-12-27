@@ -148,3 +148,39 @@ label.check input{margin:0}
 #toast span{flex:1;padding:8px 0}
 #toast button{min-height:44px;padding:0 10px;font-weight:700;color:light-dark(#ffcf1a,#a30b1f)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}.pad button:active{transform:none}}
+
+/* Trener */
+nav button{position:relative}
+nav .new::after{content:"";position:absolute;top:7px;left:calc(50% + 11px);width:10px;height:10px;border-radius:50%;background:var(--red);border:2px solid var(--bg);box-sizing:content-box}
+.head p{margin-top:10px;max-width:56ch}
+.task{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line)}
+.tick{flex:1;display:grid;grid-template-columns:26px minmax(0,1fr);gap:12px;align-items:start;text-align:left;min-height:52px;padding:12px 0}
+.tick svg{width:26px;height:26px;fill:none;stroke:var(--soft);stroke-width:2}
+.done .tick svg{fill:var(--win);stroke:var(--win)}
+.done .tick path{stroke:var(--on-win);stroke-width:2.6}
+.done .tick>span{color:var(--soft)}
+.tick small{display:block;font-size:14px;font-weight:700;color:var(--soft)}
+.go{flex:none;min-height:44px;padding:0 14px;border-radius:8px;background:var(--fill);font-weight:700}
+.tip,.said{padding:12px 0;border-top:1px solid var(--line)}
+.tip{color:var(--soft)}
+.tip strong{color:var(--ink)}
+.plan{border-top:1px solid var(--line)}
+.plan summary{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:56px;padding:8px 0;cursor:pointer;list-style:none}
+.plan summary::-webkit-details-marker{display:none}
+.plan summary small,.entry small{display:block;font-size:14px;color:var(--soft)}
+.plan summary b{flex:none;font-size:15px;color:var(--soft)}
+.plan summary b::after{content:"";display:inline-block;width:8px;height:8px;margin:0 4px 3px 12px;border:solid currentColor;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.plan[open] summary b::after{transform:rotate(225deg);margin-bottom:-1px}
+.plan .ic{vertical-align:-7px;margin-right:6px}
+.plan>div{padding-bottom:10px}
+.date{font:500 15px/1.4 Barlow,sans-serif;color:var(--soft);margin:20px 0 6px}
+.entry{display:block;width:100%;text-align:left;background:var(--fill);border-radius:10px;padding:12px 14px;margin-bottom:8px}
+.entry strong{display:block;font:600 22px/1.15 var(--big);margin:2px 0 4px}
+.entry span strong{display:inline;font:inherit;font-weight:700}
+.entry em{font-style:normal;font-weight:700;color:var(--link)}
+.mark{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;padding:5px 0}
+.mark svg{width:22px;height:22px;fill:var(--win);stroke:none}
+article h3{font:600 26px/1.15 var(--big)!important;margin-bottom:2px!important}
+article h4{font:600 21px/1.2 var(--big);margin:22px 0 6px}
+article ul{padding-left:20px}
+article li{margin-bottom:8px}
