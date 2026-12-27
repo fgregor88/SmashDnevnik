@@ -13,7 +13,7 @@ Ob vsaki spremembi veje `main` GitHub Actions požene teste in zgradi `ghcr.io/f
 3. Container Manager, Project, Create: izberi mapo `docker/smash-dnevnik` in obstoječi `docker-compose.yml`.
 4. Odpri `http://IP-NASA:8420`.
 
-Posodobitev: v Container Manager znova prenesi image `latest` in ponovno zgradi projekt. Mapa `data` ostane.
+Posodobitev: Container Manager, Project, `smash-dnevnik`, Action, Build. Zaradi `pull_policy: always` se prenese najnovejši image. Mapa `data` ostane.
 
 Aplikacija nima prijave. Vrat 8420 ne odpiraj v internet; od zunaj uporabi VPN ali Tailscale.
 
