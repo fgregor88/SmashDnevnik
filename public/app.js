@@ -207,7 +207,7 @@ const dayNote = d => data.checks.find(c => c.id === `dan-${d.date}`)?.note ?? ''
 
 function dayBody(d) {
   return `${d.tasks.map(t => {
-    const s = taskState(t, d, data), enter = t.goal && t.goal.count !== 'classic' && !s.done && d.date <= today() && (!d.until || today() < d.until);
+    const s = taskState(t, d, data), enter = t.goal && !s.met && d.date <= today() && (!d.until || today() < d.until);
     return `<div class="task${s.done ? ' done' : ''}"><button class="tick" data-act="check" data-id="${esc(t.id)}" role="checkbox" aria-checked="${s.done}">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/>${s.done ? '<path d="M7.500 12.500l3 3 6-6.500"/>' : ''}</svg>
       <span>${rich(t.text)}${s.need ? `<small>${Math.min(s.now, s.need)} od ${s.need}</small>` : ''}</span></button>
@@ -261,6 +261,7 @@ function toggleTask(id) {
 
 function enterTask(id) {
   const { goal } = findTask(id)[0];
+  if (goal.count === 'classic') return editClassic(null, goal);
   if (goal.fighter) ui.fighter = goal.fighter;
   if (goal.mode) ui.mode = goal.mode;
   if (goal.level && ui.mode === 'CPU') ui.level = goal.level;
@@ -334,13 +335,13 @@ function viewClassic() {
   ${list.map(c => `<button class="item" data-act="classic" data-id="${esc(c.id)}"><span class="r ${c.finished ? 'w' : 'l'}">${dec(c.difficulty)}</span><span><strong>${who(c.fighter)}</strong>, ${c.finished ? 'končano' : 'ni končano'}, ${c.losses === null ? 'porazi niso zapisani' : c.losses ? plural(c.losses, LOSSES) : 'brez poraza'}<small>${esc(dayName(c.date))}${c.note ? `. ${esc(c.note)}` : ''}</small></span></button>`).join('')}</div>`;
 }
 
-function editClassic(c) {
+function editClassic(c, goal) {
   const isNew = !c;
-  c ??= { id: newId(), created: 0, date: today(), fighter: ui.fighter || 'Mario', difficulty: 2, finished: true, losses: 0, note: '' };
+  c ??= { id: newId(), created: 0, date: today(), fighter: goal?.fighter ?? (ui.fighter || 'Mario'), difficulty: goal?.difficulty ?? 2, finished: true, losses: null, note: '' };
   form(isNew ? 'Nova igra' : 'Uredi igro', `
     <label>Lik<select name="fighter">${fighterOptions(c.fighter)}</select></label>
     <div class="two"><label>Začetna težavnost<input name="difficulty" inputmode="decimal" required value="${dec(c.difficulty)}"></label>
-    <label>Porazi<input name="losses" type="number" inputmode="numeric" min="0" max="99" value="${c.losses ?? ''}"></label></div>
+    <label>Porazi na poti<input name="losses" type="number" inputmode="numeric" min="0" max="99" placeholder="0, če brez" value="${c.losses ?? ''}"></label></div>
     <label class="check"><input type="checkbox" name="finished"${c.finished ? ' checked' : ''}>Končano do konca</label>
     <label>Opomba<textarea name="note" maxlength="500">${esc(c.note)}</textarea></label>
     <label>Datum<input name="date" type="date" required value="${esc(c.date)}"></label>`,

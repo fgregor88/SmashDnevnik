@@ -16,6 +16,8 @@
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0}
+/* Na iPhonu je 100 % v celozaslonskem načinu prekratko za višino statusne vrstice. */
+@media(display-mode:standalone){html,body{height:100vh}}
 body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:500 16px/1.4 Barlow,system-ui,sans-serif;
   overflow:hidden;-webkit-text-size-adjust:100%}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -72,7 +74,7 @@ nav button[aria-current]{color:var(--link);font-weight:700}
 .who .ic{vertical-align:-7px;margin-right:5px}
 
 /* Ostali pogledi */
-.head{background:var(--red);color:#fff;padding:calc(env(safe-area-inset-top) + 18px) 0 18px}
+.head{background:var(--red);color:#fff;padding:calc(env(safe-area-inset-top) + 24px) 0 18px}
 .head .wrap{padding-block:0}
 .head h1{font:italic 800 44px/1 var(--big)}
 .figures{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:12px;margin-top:12px;align-items:end}

@@ -54,6 +54,7 @@ export function problems(data) {
         count(g.need, `${gw}.need`, 99);
         fighter(g.fighter, `${gw}.fighter`);
         if (g.mode !== undefined && !['CPU', 'Amiibo', 'Online', 'Prijatelj'].includes(g.mode)) out.push(`${gw}.mode: CPU, Amiibo, Online ali Prijatelj.`);
+        if (g.difficulty !== undefined && !(typeof g.difficulty === 'number' && g.difficulty >= 0 && g.difficulty <= 9.9)) out.push(`${gw}.difficulty: število od 0 do 9,9.`);
         if (g.level !== undefined) count(g.level, `${gw}.level`, 50);
       }));
     }));
