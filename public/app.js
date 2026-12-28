@@ -136,8 +136,8 @@ async function loadCopy() {
 function editBackup() {
   const old = copyState.repo;
   open('Dostop za Clauda', `<form class="body">
-    <label>Zaseben repozitorij<input name="repo" required autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="uporabnik/ime" value="${esc(old)}"></label>
-    <label>GitHub žeton<input name="token" type="password" required autocomplete="off" placeholder="github_pat_…"></label>
+    <label>Zaseben repozitorij<input name="repo"${old ? '' : ' data-focus'} required autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="uporabnik/ime" value="${esc(old)}"></label>
+    <label>GitHub žeton<input name="token"${old ? ' data-focus' : ''} type="password" required autocomplete="off" placeholder="github_pat_…"></label>
     <p class="hint">Žeton naj velja samo za ta repozitorij, s pravico Contents: Read and write. Ostane na tvojem strežniku.</p>
     <p class="hint" role="alert"></p><button class="act main">Poveži</button>${old ? '<button type="button" class="act warn" data-off>Prekini povezavo</button>' : ''}</form>`);
   const el = sheet.querySelector('form'), say = t => { el.querySelector('[role=alert]').textContent = t; };
@@ -275,7 +275,7 @@ function enterTask(id) {
 
 function editDayNote(date) {
   const id = `dan-${date}`, old = data.checks.find(c => c.id === id);
-  form('Kako je šlo?', `<label>Opomba za Clauda<textarea name="note" maxlength="500" placeholder="Kaj je šlo, kaj ti je delalo težave">${esc(old?.note)}</textarea></label>`, f => {
+  form('Kako je šlo?', `<label>Opomba za Clauda<textarea name="note" data-focus maxlength="500" placeholder="Kaj je šlo, kaj ti je delalo težave">${esc(old?.note)}</textarea></label>`, f => {
     const note = f.get('note').trim();
     if (note) store.put('checks', { id, created: old?.created ?? Date.now(), date, done: true, note });
     else if (old) store.remove('checks', id);
@@ -310,7 +310,7 @@ function editMatch(m) {
   const key = resultKey(m);
   form('Uredi dvoboj', `
     <label>Izid<select name="result">${options([...(key === 'same' ? [['same', `${plural(m.wins, WINS)}, ${plural(m.losses, LOSSES)}`]] : []), ...RESULTS], key)}</select></label>
-    <label>Opomba<textarea name="note" maxlength="500" placeholder="Kaj je delovalo, kaj ne">${esc(m.note)}</textarea></label>
+    <label>Opomba<textarea name="note" data-focus maxlength="500" placeholder="Kaj je delovalo, kaj ne">${esc(m.note)}</textarea></label>
     <div class="two"><label>Moj lik<select name="fighter">${fighterOptions(m.fighter)}</select></label>
     <label>Nasprotnik<select name="opponent">${fighterOptions(m.opponent, UNKNOWN)}</select></label></div>
     <div class="two"><label>Način<select name="mode">${options(MODES.map(x => [x, x]), m.mode)}</select></label>
@@ -345,10 +345,10 @@ function editClassic(c, goal) {
   c ??= { id: newId(), created: 0, date: today(), fighter: goal?.fighter ?? (ui.fighter || 'Mario'), difficulty: goal?.difficulty ?? 2, finished: true, losses: null, note: '' };
   form(isNew ? 'Nova igra' : 'Uredi igro', `
     <label>Lik<select name="fighter">${fighterOptions(c.fighter)}</select></label>
-    <div class="two"><label>Začetna težavnost<input name="difficulty" inputmode="decimal" required value="${dec(c.difficulty)}"></label>
+    <div class="two"><label>Začetna težavnost<input name="difficulty"${isNew ? ' data-focus' : ''} inputmode="decimal" required value="${dec(c.difficulty)}"></label>
     <label>Porazi na poti<input name="losses" type="number" inputmode="numeric" min="0" max="99" placeholder="0, če brez" value="${c.losses ?? ''}"></label></div>
     <label class="check"><input type="checkbox" name="finished"${c.finished ? ' checked' : ''}>Končano do konca</label>
-    <label>Opomba<textarea name="note" maxlength="500">${esc(c.note)}</textarea></label>
+    <label>Opomba<textarea name="note"${isNew ? '' : ' data-focus'} maxlength="500">${esc(c.note)}</textarea></label>
     <label>Datum<input name="date" type="date" required value="${esc(c.date)}"></label>`,
   f => {
     const d = Number(f.get('difficulty').replace(',', '.'));
@@ -359,11 +359,22 @@ function editClassic(c, goal) {
 }
 
 /* ---------- Listi in obvestila ---------- */
+// Z miško in tipkovnico gre kurzor takoj v polje. Na telefonu bi tipkovnica prekrila izbiro, zato tam ne.
+const desktop = matchMedia('(hover: hover) and (pointer: fine)');
+function focusField() {
+  const field = desktop.matches && sheet.querySelector('[data-focus]');
+  if (!field) return;
+  field.focus();
+  if (field.tagName === 'TEXTAREA') field.setSelectionRange(field.value.length, field.value.length);
+  else field.select();
+}
+
 function open(title, body, tall) {
   sheet.className = tall ? 'tall' : '';
   sheet.innerHTML = `<div><header><h2>${esc(title)}</h2><button data-close>Zapri</button></header>${body}</div>`;
   hideToast();
   if (!sheet.open) sheet.showModal();
+  focusField();
 }
 
 function form(title, fields, onSave, onDelete, what) {
@@ -387,7 +398,7 @@ function pick(side) {
   const recent = [...new Set([...data.matches].sort(byTime).reverse().map(m => m[side]).filter(Boolean))].slice(0, 6);
   const btn = n => `<button data-name="${esc(n)}" aria-pressed="${n === current}">${icon(n)}<span>${esc(n)}</span></button>`;
   const grid = (title, names) => names.length ? `<h3>${title}</h3><div class="pick">${names.map(btn).join('')}</div>` : '';
-  open(mine ? 'Moj lik' : 'Nasprotnik', `<div class="search"><input id="q" type="search" placeholder="Išči" aria-label="Išči lika" autocomplete="off" autocorrect="off" enterkeyhint="done"></div><div class="body" id="list"></div>`, true);
+  open(mine ? 'Moj lik' : 'Nasprotnik', `<div class="search"><input id="q" data-focus type="search" placeholder="Išči" aria-label="Išči lika" autocomplete="off" autocorrect="off" enterkeyhint="done"></div><div class="body" id="list"></div>`, true);
   const q = $('#q'), list = $('#list');
   const plain = s => s.normalize('NFD').replace(/[^a-z0-9]/gi, '').toLowerCase();
   const draw = () => {
