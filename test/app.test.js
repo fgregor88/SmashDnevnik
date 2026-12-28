@@ -100,6 +100,7 @@ test('kopija na GitHub: samo v zaseben repozitorij, po spremembi, brez nepotrebn
     if (req.method === 'GET') return hub.file ? reply(200, { sha }) : reply(404, {});
     const put = JSON.parse(raw);
     if ((put.sha ?? null) !== sha) return reply(409, {});
+    hub.by = [put.author, put.committer];
     hub.file = Buffer.from(put.content, 'base64'); hub.writes++;
     reply(200, {});
   });
@@ -122,6 +123,7 @@ test('kopija na GitHub: samo v zaseben repozitorij, po spremembi, brez nepotrebn
   assert.equal((await connect(a, 'github_pat_dober')).status, 200);
   assert.deepEqual(JSON.parse(hub.file), await a.state());
   assert.ok(!JSON.stringify(await status(a)).includes('github_pat'));
+  for (const by of hub.by) assert.deepEqual(by, { name: 'Smash Dnevnik', email: 'smash-dnevnik@example.com' });
 
   hub.down = true;
   await a.send('PUT', '/api/matches/a2', match({ id: 'a2' }));

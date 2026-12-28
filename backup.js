@@ -3,6 +3,8 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const FILE = 'smash.json';
+// Naslov ni povezan z nobenim računom, zato GitHub samodejnih zapisov ne šteje med prispevke lastnika.
+const AUTHOR = { name: 'Smash Dnevnik', email: 'smash-dnevnik@example.com' };
 const blobSha = body => createHash('sha1').update(`blob ${body.length}\0`).update(body).digest('hex');
 const REASONS = {
   401: 'GitHub žetona ne sprejme. Preveri, ali je pravilno kopiran in ali ni potekel.',
@@ -36,7 +38,7 @@ export function createBackup({ dataDir, content, api = 'https://api.github.com',
     const url = `/repos/${target.repo}/contents/${FILE}`;
     const old = await call(target, url, {}, { missingOk: true });
     if (old?.sha !== blobSha(body)) {
-      await call(target, url, { method: 'PUT', body: JSON.stringify({ message: 'Posodobi igre', content: body.toString('base64'), sha: old?.sha }) });
+      await call(target, url, { method: 'PUT', body: JSON.stringify({ message: 'Posodobi igre', content: body.toString('base64'), sha: old?.sha, author: AUTHOR, committer: AUTHOR }) });
     }
   }
 

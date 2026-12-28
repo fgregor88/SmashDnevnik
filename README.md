@@ -35,7 +35,7 @@ Slike so last družbe Nintendo in drugih lastnikov pravic, zato jih ni ne v repo
 
 ## Samodejna kopija na GitHub
 
-Pregled, Dostop za Clauda, Poveži z GitHubom. Pol minute po spremembi aplikacija zapiše vse igre v `smash.json` v izbranem repozitoriju. Repozitorij mora biti zaseben, v javnega ne piše.
+Pregled, Dostop za Clauda, Poveži z GitHubom. Pol minute po spremembi aplikacija zapiše vse igre v `smash.json` v izbranem repozitoriju. Repozitorij mora biti zaseben, v javnega ne piše. Zapisi imajo avtorja `Smash Dnevnik`, zato se ne štejejo med tvoje prispevke na GitHubu.
 
 Potrebuje fine-grained žeton samo za ta repozitorij, s pravico Contents: Read and write. Shrani se v `data/github.json` in ga aplikacija nikoli ne pokaže.
 
