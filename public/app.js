@@ -223,6 +223,8 @@ const dayRow = (d, label) => {
   return `<details class="plan" data-date="${d.date}"${openDays.has(d.date) ? ' open' : ''}><summary><span>${label ? `<small>${esc(label)}</small>` : ''}<strong>${d.fighter ? icon(d.fighter) : ''}${esc(d.title)}</strong></span><b>${s.filter(x => x.done).length} od ${s.length}</b></summary><div>${dayBody(d)}</div></details>`;
 };
 
+const analysisCard = a => `<button class="entry" data-act="analysis" data-id="${esc(a.id)}"><small>Analiza, ${esc(nice(a.date))}</small><strong>${esc(a.title)}</strong><span>${rich(a.summary)}</span></button>`;
+
 function viewCoach() {
   const days = planDays(coach?.plan), analyses = coach?.analyses ?? [];
   const head = `<header class="head"><div class="wrap"><h1>Trener</h1>${coach?.plan ? `<p>${rich(coach.plan.focus)}</p>` : ''}</div></header>`;
@@ -240,10 +242,13 @@ function viewCoach() {
     if (!log.has(date)) log.set(date, { analysis: '', day: '', mark: '' });
     log.get(date)[kind] += html;
   };
-  for (const a of analyses) add(a.date, 'analysis', `<button class="entry" data-act="analysis" data-id="${esc(a.id)}"><small>Analiza${seen(a.id) ? '' : ' <em>novo</em>'}</small><strong>${esc(a.title)}</strong><span>${rich(a.summary)}</span></button>`);
+  for (const a of analyses) if (seen(a.id)) add(a.date, 'analysis', analysisCard(a));
   for (const d of days) if (d !== main && d.date <= today()) add(d.date, 'day', dayRow(d, 'Trening'));
   for (const m of milestones(data.matches, data.classics)) add(m.date, 'mark', `<p class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.700 5.800 6.300.8-4.600 4.400 1.200 6.300L12 17.200 6.400 20.300l1.200-6.300L3 9.600l6.300-.8z"/></svg><span>${m.fighter ? `${who(m.fighter)}: ` : ''}${esc(m.text)}</span></p>`);
+  // Neprebrane so na vrhu, da je jasno, kaj pomeni pika na zavihku.
+  const unread = analyses.filter(a => !seen(a.id)).reverse();
   return `${head}<div class="wrap">${trouble}
+    ${unread.length ? `<section class="unread"><h2>${unread.length > 1 ? 'Neprebrane analize' : 'Nova analiza'}</h2>${unread.map(analysisCard).join('')}</section>` : ''}
     ${main ? `<section><h2>${esc(planName(main.date))}: ${esc(main.title)}</h2>${dayBody(main)}</section>` : days.length ? '<p class="hint">Plan je zaključen. Prosi Clauda za analizo in nov plan.</p>' : ''}
     ${later.length ? `<section><h2>${esc(coach.plan.title)}</h2>${later.map(d => dayRow(d, planName(d.date))).join('')}</section>` : ''}
     <section><h2>Dnevnik napredka</h2>${[...log].sort((a, b) => b[0].localeCompare(a[0])).map(([date, x]) => `<h3 class="date">${esc(dayName(date))}</h3>${x.analysis}${x.day}${x.mark}`).join('')}</section>
