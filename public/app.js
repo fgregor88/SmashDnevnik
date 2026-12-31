@@ -76,7 +76,7 @@ function saveMatch(b) {
   ui.opponent = '';
   keep(); render();
   toast(`${win ? 'Zmaga' : 'Poraz'}${m.stocksFor !== null ? ` ${resultText(m)}` : ''}${foe ? `, ${foe}` : ''}`, [
-    ['Opomba', () => editMatch(m)],
+    ['Opomba', () => editMatch(m, true)],
     ['Razveljavi', () => { store.remove('matches', m.id); ui.opponent = foe; keep(); render(); }],
   ]);
 }
@@ -306,11 +306,11 @@ const RESULTS = [['3-0', 'Zmaga 3–0'], ['3-1', 'Zmaga 3–1'], ['3-2', 'Zmaga 
 const resultKey = m => !known(m) ? '?' : m.wins + m.losses !== 1 ? 'same' : m.stocksFor !== null ? `${m.stocksFor}-${m.stocksAgainst}` : m.wins ? 'w' : 'l';
 const fighterOptions = (value, empty) => options([...(empty ? [['', empty]] : []), ...[...FIGHTERS].sort((a, b) => a.name.localeCompare(b.name)).map(f => [f.name, f.name])], value ?? '');
 
-function editMatch(m) {
+function editMatch(m, writeNote) {
   const key = resultKey(m);
   form('Uredi dvoboj', `
     <label>Izid<select name="result">${options([...(key === 'same' ? [['same', `${plural(m.wins, WINS)}, ${plural(m.losses, LOSSES)}`]] : []), ...RESULTS], key)}</select></label>
-    <label>Opomba<textarea name="note" data-focus maxlength="500" placeholder="Kaj je delovalo, kaj ne">${esc(m.note)}</textarea></label>
+    <label>Opomba<textarea name="note" data-focus="${writeNote ? '' : 'desktop'}" maxlength="500" placeholder="Kaj je delovalo, kaj ne">${esc(m.note)}</textarea></label>
     <div class="two"><label>Moj lik<select name="fighter">${fighterOptions(m.fighter)}</select></label>
     <label>Nasprotnik<select name="opponent">${fighterOptions(m.opponent, UNKNOWN)}</select></label></div>
     <div class="two"><label>Način<select name="mode">${options(MODES.map(x => [x, x]), m.mode)}</select></label>
@@ -348,7 +348,7 @@ function editClassic(c, goal) {
     <div class="two"><label>Začetna težavnost<input name="difficulty"${isNew ? ' data-focus' : ''} inputmode="decimal" required value="${dec(c.difficulty)}"></label>
     <label>Porazi na poti<input name="losses" type="number" inputmode="numeric" min="0" max="99" placeholder="0, če brez" value="${c.losses ?? ''}"></label></div>
     <label class="check"><input type="checkbox" name="finished"${c.finished ? ' checked' : ''}>Končano do konca</label>
-    <label>Opomba<textarea name="note"${isNew ? '' : ' data-focus'} maxlength="500">${esc(c.note)}</textarea></label>
+    <label>Opomba<textarea name="note"${isNew ? '' : ' data-focus="desktop"'} maxlength="500">${esc(c.note)}</textarea></label>
     <label>Datum<input name="date" type="date" required value="${esc(c.date)}"></label>`,
   f => {
     const d = Number(f.get('difficulty').replace(',', '.'));
@@ -359,10 +359,11 @@ function editClassic(c, goal) {
 }
 
 /* ---------- Listi in obvestila ---------- */
-// Z miško in tipkovnico gre kurzor takoj v polje. Na telefonu bi tipkovnica prekrila izbiro, zato tam ne.
+// Kurzor gre takoj v polje, na telefonu se s tem odpre tipkovnica. iOS to dovoli samo neposredno ob dotiku.
+// Pri urejanju starih vnosov (data-focus="desktop") bi tipkovnica prekrila obrazec, zato se tam odpre le na računalniku.
 const desktop = matchMedia('(hover: hover) and (pointer: fine)');
 function focusField() {
-  const field = desktop.matches && sheet.querySelector('[data-focus]');
+  const field = sheet.querySelector(desktop.matches ? '[data-focus]' : '[data-focus=""]');
   if (!field) return;
   field.focus();
   if (field.tagName === 'TEXTAREA') field.setSelectionRange(field.value.length, field.value.length);
@@ -417,6 +418,12 @@ function pick(side) {
   };
   draw();
 }
+
+// iOS ob odprti tipkovnici ne zmanjša strani, zato list dobi spodaj prostor, da ga tipkovnica ne prekrije.
+globalThis.visualViewport?.addEventListener('resize', () => {
+  const hidden = document.documentElement.clientHeight - visualViewport.height * visualViewport.scale;
+  sheet.style.setProperty('--keyboard', `${hidden > 120 ? Math.round(hidden) : 0}px`);
+});
 
 sheet.addEventListener('click', e => { if (e.target === sheet || e.target.closest('[data-close]')) sheet.close(); });
 
